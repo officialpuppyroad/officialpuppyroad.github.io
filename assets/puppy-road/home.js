@@ -25,14 +25,19 @@ function moveGallery(step) {
 const mobileGallery = window.matchMedia('(max-width: 700px)');
 const autoplayButton = document.querySelector('.gallery-autoplay');
 const autoplayDelay = 5000;
-const interactionDelay = 10000;
+const interactionDelay = 7500;
+const visibleGalleryThreshold = .1;
 let galleryVisible = false;
-let autoplayPaused = false;
+let autoplayOverride;
 let autoplayTimer;
+
+function autoplayEnabled() {
+  return autoplayOverride ?? !reducedMotion.matches;
+}
 
 function scheduleAutoplay(delay = autoplayDelay) {
   window.clearTimeout(autoplayTimer);
-  if (!mobileGallery.matches || reducedMotion.matches || autoplayPaused || !galleryVisible || document.hidden) {
+  if (!mobileGallery.matches || !autoplayEnabled() || !galleryVisible || document.hidden) {
     return;
   }
 
@@ -47,7 +52,8 @@ function scheduleAutoplay(delay = autoplayDelay) {
 }
 
 function updateAutoplayAvailability() {
-  autoplayButton.hidden = !mobileGallery.matches || reducedMotion.matches;
+  autoplayButton.hidden = !mobileGallery.matches;
+  autoplayButton.textContent = autoplayEnabled() ? 'Pause slideshow' : 'Play slideshow';
   scheduleAutoplay();
 }
 
@@ -59,9 +65,8 @@ controls.addEventListener('click', (event) => {
 });
 
 autoplayButton.addEventListener('click', () => {
-  autoplayPaused = !autoplayPaused;
-  autoplayButton.textContent = autoplayPaused ? 'Play slideshow' : 'Pause slideshow';
-  scheduleAutoplay();
+  autoplayOverride = !autoplayEnabled();
+  updateAutoplayAvailability();
 });
 
 rail.addEventListener('pointerdown', () => scheduleAutoplay(interactionDelay), { passive: true });
@@ -71,9 +76,9 @@ reducedMotion.addEventListener('change', updateAutoplayAvailability);
 document.addEventListener('visibilitychange', () => scheduleAutoplay());
 
 new IntersectionObserver(([entry]) => {
-  galleryVisible = entry.intersectionRatio >= .25;
+  galleryVisible = entry.intersectionRatio >= visibleGalleryThreshold;
   scheduleAutoplay();
-}, { threshold: .25 }).observe(rail);
+}, { threshold: visibleGalleryThreshold }).observe(rail);
 updateAutoplayAvailability();
 
 rail.addEventListener('scroll', updateGalleryControls, { passive: true });
