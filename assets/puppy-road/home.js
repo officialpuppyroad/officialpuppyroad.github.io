@@ -13,16 +13,68 @@ function updateGalleryControls() {
   next.disabled = remaining < 2;
 }
 
-controls.addEventListener('click', (event) => {
-  const step = Number(event.target.dataset.step);
-  if (!step) return;
+function moveGallery(step) {
   const [first, second] = rail.children;
   const cardWidth = second.offsetLeft - first.offsetLeft;
   rail.scrollBy({
     left: step * cardWidth,
     behavior: reducedMotion.matches ? 'instant' : 'smooth',
   });
+}
+
+const mobileGallery = window.matchMedia('(max-width: 700px)');
+const autoplayButton = document.querySelector('.gallery-autoplay');
+const autoplayDelay = 5000;
+const interactionDelay = 10000;
+let galleryVisible = false;
+let autoplayPaused = false;
+let autoplayTimer;
+
+function scheduleAutoplay(delay = autoplayDelay) {
+  window.clearTimeout(autoplayTimer);
+  if (!mobileGallery.matches || reducedMotion.matches || autoplayPaused || !galleryVisible || document.hidden) {
+    return;
+  }
+
+  autoplayTimer = window.setTimeout(() => {
+    if (next.disabled) {
+      rail.scrollTo({ left: 0, behavior: 'instant' });
+    } else {
+      moveGallery(1);
+    }
+    scheduleAutoplay();
+  }, delay);
+}
+
+function updateAutoplayAvailability() {
+  autoplayButton.hidden = !mobileGallery.matches || reducedMotion.matches;
+  scheduleAutoplay();
+}
+
+controls.addEventListener('click', (event) => {
+  const step = Number(event.target.dataset.step);
+  if (!step) return;
+  moveGallery(step);
+  scheduleAutoplay(interactionDelay);
 });
+
+autoplayButton.addEventListener('click', () => {
+  autoplayPaused = !autoplayPaused;
+  autoplayButton.textContent = autoplayPaused ? 'Play slideshow' : 'Pause slideshow';
+  scheduleAutoplay();
+});
+
+rail.addEventListener('pointerdown', () => scheduleAutoplay(interactionDelay), { passive: true });
+rail.addEventListener('keydown', () => scheduleAutoplay(interactionDelay));
+mobileGallery.addEventListener('change', updateAutoplayAvailability);
+reducedMotion.addEventListener('change', updateAutoplayAvailability);
+document.addEventListener('visibilitychange', () => scheduleAutoplay());
+
+new IntersectionObserver(([entry]) => {
+  galleryVisible = entry.intersectionRatio >= .25;
+  scheduleAutoplay();
+}, { threshold: .25 }).observe(rail);
+updateAutoplayAvailability();
 
 rail.addEventListener('scroll', updateGalleryControls, { passive: true });
 new ResizeObserver(updateGalleryControls).observe(rail);
